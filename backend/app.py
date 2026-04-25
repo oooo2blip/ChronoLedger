@@ -281,6 +281,10 @@ def get_time_entries():
     project_id = request.args.get('project_id')
     task_id = request.args.get('task_id')
     tags = request.args.getlist('tags')
+    offset = request.args.get('offset', type=int)
+    limit = request.args.get('limit', type=int)
+    sort_by = request.args.get('sort_by', 'start_time')
+    sort_order = request.args.get('sort_order', 'desc')
     
     query = TimeEntry.query.join(Task).join(Project).filter(Project.user_id == user_id)
     
@@ -302,8 +306,36 @@ def get_time_entries():
         ).filter(Tag.name.in_(tags))
         query = query.distinct()
     
-    entries = query.order_by(TimeEntry.start_time.desc()).all()
-    return jsonify([e.to_dict() for e in entries])
+    total = query.count()
+    
+    if sort_by == 'duration':
+        from sqlalchemy import func
+        duration_expr = (func.julianday(TimeEntry.end_time) - func.julianday(TimeEntry.start_time)) * 86400
+        if sort_order == 'desc':
+            query = query.order_by(duration_expr.desc())
+        else:
+            query = query.order_by(duration_expr.asc())
+    else:
+        if sort_order == 'desc':
+            query = query.order_by(TimeEntry.start_time.desc())
+        else:
+            query = query.order_by(TimeEntry.start_time.asc())
+    
+    if offset is not None and offset >= 0:
+        query = query.offset(offset)
+    if limit is not None and limit > 0:
+        query = query.limit(limit)
+    
+    entries = query.all()
+    
+    return jsonify({
+        'total': total,
+        'offset': offset,
+        'limit': limit,
+        'sort_by': sort_by,
+        'sort_order': sort_order,
+        'data': [e.to_dict() for e in entries]
+    })
 
 @app.route('/api/time-entries', methods=['POST'])
 @jwt_required()

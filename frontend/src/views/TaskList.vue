@@ -36,6 +36,16 @@
           </div>
         </div>
         
+        <div class="filter-item">
+          <label class="filter-label">排序方式</label>
+          <select v-model="sortBy" class="form-select" @change="onSortChange">
+            <option value="start_time_desc">时间倒序</option>
+            <option value="start_time_asc">时间正序</option>
+            <option value="duration_desc">时长降序</option>
+            <option value="duration_asc">时长升序</option>
+          </select>
+        </div>
+        
         <div class="filter-item date-filter">
           <label class="filter-label">日期范围</label>
           <div class="date-inputs">
@@ -163,6 +173,54 @@
       </div>
     </div>
     
+    <div v-if="totalEntries > 0" class="pagination card">
+      <div class="pagination-info">
+        共 <span class="pagination-total">{{ totalEntries }}</span> 条记录，
+        第 <span class="pagination-current-page">{{ currentPage }}</span> / <span class="pagination-total-pages">{{ totalPages }}</span> 页
+      </div>
+      <div class="pagination-controls">
+        <button 
+          class="btn btn-sm btn-secondary" 
+          @click="goToPage(1)"
+          :disabled="currentPage === 1"
+        >
+          首页
+        </button>
+        <button 
+          class="btn btn-sm btn-secondary" 
+          @click="goToPage(currentPage - 1)"
+          :disabled="currentPage === 1"
+        >
+          上一页
+        </button>
+        <div class="page-numbers">
+          <button 
+            v-for="page in visiblePages" 
+            :key="page"
+            class="btn btn-sm"
+            :class="page === currentPage ? 'btn-primary' : 'btn-secondary'"
+            @click="goToPage(page)"
+          >
+            {{ page }}
+          </button>
+        </div>
+        <button 
+          class="btn btn-sm btn-secondary" 
+          @click="goToPage(currentPage + 1)"
+          :disabled="currentPage === totalPages"
+        >
+          下一页
+        </button>
+        <button 
+          class="btn btn-sm btn-secondary" 
+          @click="goToPage(totalPages)"
+          :disabled="currentPage === totalPages"
+        >
+          末页
+        </button>
+      </div>
+    </div>
+    
     <div v-if="showEditModal" class="modal-overlay" @click.self="closeEditModal">
       <div class="modal">
         <div class="modal-header">
@@ -237,6 +295,12 @@ const entries = ref<TimeEntry[]>([])
 
 const selectedTags = ref<string[]>([])
 
+const sortBy = ref('start_time_desc')
+
+const PAGE_SIZE = 20
+const currentPage = ref(1)
+const totalEntries = ref(0)
+
 const filters = ref({
   projectId: '',
   startDate: '',
@@ -265,6 +329,36 @@ const totalHours = computed(() => {
   return entries.value.reduce((sum, e) => sum + e.duration_hours, 0).toFixed(2)
 })
 
+const totalPages = computed(() => {
+  return Math.ceil(totalEntries.value / PAGE_SIZE) || 1
+})
+
+const visiblePages = computed(() => {
+  const pages: number[] = []
+  const total = totalPages.value
+  const current = currentPage.value
+  
+  if (total <= 7) {
+    for (let i = 1; i <= total; i++) {
+      pages.push(i)
+    }
+  } else if (current <= 4) {
+    for (let i = 1; i <= 5; i++) {
+      pages.push(i)
+    }
+  } else if (current >= total - 3) {
+    for (let i = total - 4; i <= total; i++) {
+      pages.push(i)
+    }
+  } else {
+    for (let i = current - 2; i <= current + 2; i++) {
+      pages.push(i)
+    }
+  }
+  
+  return pages
+})
+
 const loadProjects = async () => {
   try {
     const response = await projectApi.getAll()
@@ -281,6 +375,20 @@ const loadTags = async () => {
   } catch (error) {
     console.error('加载标签失败:', error)
   }
+}
+
+const getSortParams = () => {
+  const sortValue = sortBy.value
+  if (sortValue === 'start_time_desc') {
+    return { sort_by: 'start_time', sort_order: 'desc' }
+  } else if (sortValue === 'start_time_asc') {
+    return { sort_by: 'start_time', sort_order: 'asc' }
+  } else if (sortValue === 'duration_desc') {
+    return { sort_by: 'duration', sort_order: 'desc' }
+  } else if (sortValue === 'duration_asc') {
+    return { sort_by: 'duration', sort_order: 'asc' }
+  }
+  return { sort_by: 'start_time', sort_order: 'desc' }
 }
 
 const loadEntries = async () => {
@@ -301,8 +409,17 @@ const loadEntries = async () => {
       params.tags = selectedTags.value
     }
     
+    const offset = (currentPage.value - 1) * PAGE_SIZE
+    params.offset = offset
+    params.limit = PAGE_SIZE
+    
+    const sortParams = getSortParams()
+    params.sort_by = sortParams.sort_by
+    params.sort_order = sortParams.sort_order
+    
     const response = await timeEntryApi.getAll(params)
-    entries.value = response.data
+    entries.value = response.data.data
+    totalEntries.value = response.data.total
   } catch (error) {
     console.error('加载工时记录失败:', error)
   } finally {
@@ -317,15 +434,28 @@ const toggleTag = (tagName: string) => {
   } else {
     selectedTags.value.push(tagName)
   }
+  currentPage.value = 1
   loadEntries()
 }
 
 const onProjectChange = () => {
+  currentPage.value = 1
+  loadEntries()
+}
+
+const onSortChange = () => {
+  currentPage.value = 1
   loadEntries()
 }
 
 const onDateChange = () => {
   // 延迟一点让用户完成输入
+}
+
+const goToPage = (page: number) => {
+  if (page < 1 || page > totalPages.value) return
+  currentPage.value = page
+  loadEntries()
 }
 
 const resetFilters = () => {
@@ -335,6 +465,8 @@ const resetFilters = () => {
     endDate: ''
   }
   selectedTags.value = []
+  sortBy.value = 'start_time_desc'
+  currentPage.value = 1
   loadEntries()
 }
 
@@ -724,6 +856,43 @@ onMounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+}
+
+.pagination {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 20px;
+  margin-top: 20px;
+}
+
+.pagination-info {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.pagination-total,
+.pagination-current-page,
+.pagination-total-pages {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.page-numbers {
+  display: flex;
+  gap: 4px;
+}
+
+.page-numbers .btn {
+  min-width: 36px;
+  padding: 6px 10px;
 }
 
 @media (max-width: 768px) {
