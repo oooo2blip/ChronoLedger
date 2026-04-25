@@ -308,8 +308,12 @@ def get_time_entries():
     
     total = query.count()
     
+    from sqlalchemy import func
+    duration_expr = (func.julianday(TimeEntry.end_time) - func.julianday(TimeEntry.start_time)) * 86400
+    total_duration_seconds = query.with_entities(func.sum(duration_expr)).scalar() or 0
+    total_hours = round(total_duration_seconds / 3600, 2)
+    
     if sort_by == 'duration':
-        from sqlalchemy import func
         duration_expr = (func.julianday(TimeEntry.end_time) - func.julianday(TimeEntry.start_time)) * 86400
         if sort_order == 'desc':
             query = query.order_by(duration_expr.desc())
@@ -330,6 +334,7 @@ def get_time_entries():
     
     return jsonify({
         'total': total,
+        'total_hours': total_hours,
         'offset': offset,
         'limit': limit,
         'sort_by': sort_by,
