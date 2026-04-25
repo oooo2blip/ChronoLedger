@@ -295,6 +295,13 @@ def get_time_entries():
     if task_id:
         query = query.filter(TimeEntry.task_id == int(task_id))
     
+    if tags and len(tags) > 0:
+        from models import task_tags
+        query = query.join(task_tags, Task.id == task_tags.c.task_id).join(
+            Tag, Tag.id == task_tags.c.tag_id
+        ).filter(Tag.name.in_(tags))
+        query = query.distinct()
+    
     entries = query.order_by(TimeEntry.start_time.desc()).all()
     return jsonify([e.to_dict() for e in entries])
 

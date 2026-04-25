@@ -78,7 +78,32 @@ export const timeEntryApi = {
     project_id?: number
     task_id?: number
     tags?: string[]
-  }) => api.get<TimeEntry[]>('/time-entries', { params }),
+  }) => {
+    const queryParams = new URLSearchParams()
+    
+    if (params?.start_date) {
+      queryParams.append('start_date', params.start_date)
+    }
+    if (params?.end_date) {
+      queryParams.append('end_date', params.end_date)
+    }
+    if (params?.project_id) {
+      queryParams.append('project_id', String(params.project_id))
+    }
+    if (params?.task_id) {
+      queryParams.append('task_id', String(params.task_id))
+    }
+    if (params?.tags && params.tags.length > 0) {
+      params.tags.forEach(tag => {
+        queryParams.append('tags', tag)
+      })
+    }
+    
+    const queryString = queryParams.toString()
+    const url = queryString ? `/time-entries?${queryString}` : '/time-entries'
+    
+    return api.get<TimeEntry[]>(url)
+  },
   getById: (id: number) => api.get<TimeEntry>(`/time-entries/${id}`),
   create: (data: {
     start_time: string

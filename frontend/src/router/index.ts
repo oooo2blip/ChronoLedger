@@ -40,6 +40,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/ProjectDetail.vue')
       },
       {
+        path: 'task-list',
+        name: 'TaskList',
+        component: () => import('@/views/TaskList.vue')
+      },
+      {
         path: 'stats',
         name: 'Stats',
         component: () => import('@/views/Stats.vue')
