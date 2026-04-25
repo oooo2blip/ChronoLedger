@@ -49,9 +49,10 @@ const userStore = useUserStore()
 const menuItems = [
   { path: '/', name: '仪表盘', icon: '📊' },
   { path: '/time-entry', name: '工时录入', icon: '⏱️' },
+  { path: '/task-list', name: '任务明细', icon: '📋' },
   { path: '/projects', name: '项目管理', icon: '📁' },
   { path: '/stats', name: '统计分析', icon: '📈' },
-  { path: '/reports', name: '周报月报', icon: '📋' },
+  { path: '/reports', name: '周报月报', icon: '�' },
   { path: '/profile', name: '个人设置', icon: '👤' }
 ]
 
