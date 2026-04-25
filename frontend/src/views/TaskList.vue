@@ -300,6 +300,7 @@ const sortBy = ref('start_time_desc')
 const PAGE_SIZE = 20
 const currentPage = ref(1)
 const totalEntries = ref(0)
+const totalHoursFromServer = ref(0)
 
 const filters = ref({
   projectId: '',
@@ -326,7 +327,7 @@ const hasActiveFilters = computed(() => {
 })
 
 const totalHours = computed(() => {
-  return entries.value.reduce((sum, e) => sum + e.duration_hours, 0).toFixed(2)
+  return totalHoursFromServer.value.toFixed(2)
 })
 
 const totalPages = computed(() => {
@@ -420,6 +421,7 @@ const loadEntries = async () => {
     const response = await timeEntryApi.getAll(params)
     entries.value = response.data.data
     totalEntries.value = response.data.total
+    totalHoursFromServer.value = response.data.total_hours
   } catch (error) {
     console.error('加载工时记录失败:', error)
   } finally {

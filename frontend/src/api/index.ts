@@ -73,6 +73,7 @@ export const tagApi = {
 
 export interface PaginatedResponse<T> {
   total: number
+  total_hours: number
   offset: number | null
   limit: number | null
   sort_by: string
