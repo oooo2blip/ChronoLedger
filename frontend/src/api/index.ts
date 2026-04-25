@@ -71,6 +71,15 @@ export const tagApi = {
   getAll: () => api.get<Tag[]>('/tags')
 }
 
+export interface PaginatedResponse<T> {
+  total: number
+  offset: number | null
+  limit: number | null
+  sort_by: string
+  sort_order: string
+  data: T[]
+}
+
 export const timeEntryApi = {
   getAll: (params?: {
     start_date?: string
@@ -78,6 +87,10 @@ export const timeEntryApi = {
     project_id?: number
     task_id?: number
     tags?: string[]
+    offset?: number
+    limit?: number
+    sort_by?: string
+    sort_order?: string
   }) => {
     const queryParams = new URLSearchParams()
     
@@ -98,11 +111,23 @@ export const timeEntryApi = {
         queryParams.append('tags', tag)
       })
     }
+    if (params?.offset !== undefined && params.offset !== null) {
+      queryParams.append('offset', String(params.offset))
+    }
+    if (params?.limit !== undefined && params.limit !== null) {
+      queryParams.append('limit', String(params.limit))
+    }
+    if (params?.sort_by) {
+      queryParams.append('sort_by', params.sort_by)
+    }
+    if (params?.sort_order) {
+      queryParams.append('sort_order', params.sort_order)
+    }
     
     const queryString = queryParams.toString()
     const url = queryString ? `/time-entries?${queryString}` : '/time-entries'
     
-    return api.get<TimeEntry[]>(url)
+    return api.get<PaginatedResponse<TimeEntry>>(url)
   },
   getById: (id: number) => api.get<TimeEntry>(`/time-entries/${id}`),
   create: (data: {

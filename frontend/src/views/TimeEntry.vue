@@ -265,16 +265,84 @@
     </div>
     
     <div class="history-section">
-      <h3 class="section-title">今日工时记录</h3>
+      <div class="history-header">
+        <h3 class="section-title">{{ historyTitle }}</h3>
+        <button 
+          class="btn btn-sm btn-toggle" 
+          @click="showFilter = !showFilter"
+          :class="{ expanded: showFilter }"
+        >
+          {{ showFilter ? '收起筛选' : '展开筛选' }}
+          <span class="toggle-icon">{{ showFilter ? '▲' : '▼' }}</span>
+        </button>
+      </div>
       
-      <div v-if="todayEntries.length === 0" class="empty-state card">
+      <div v-if="showFilter" class="filter-card card">
+        <div class="filters-grid compact">
+          <div class="filter-item">
+            <label class="filter-label">项目</label>
+            <select v-model="historyFilters.projectId" class="form-select" @change="loadEntries">
+              <option value="">全部项目</option>
+              <option v-for="p in projects" :key="p.id" :value="p.id">
+                {{ p.name }}
+              </option>
+            </select>
+          </div>
+          
+          <div class="filter-item">
+            <label class="filter-label">标签</label>
+            <div class="tags-filter compact">
+              <div 
+                v-for="tag in allTags" 
+                :key="tag.id"
+                class="tag-option small"
+                :class="{ active: selectedHistoryTags.includes(tag.name) }"
+                @click="toggleHistoryTag(tag.name)"
+              >
+                #{{ tag.name }}
+              </div>
+              <div v-if="allTags.length === 0" class="text-muted text-sm">
+                暂无标签
+              </div>
+            </div>
+          </div>
+          
+          <div class="filter-item date-filter">
+            <label class="filter-label">日期范围</label>
+            <div class="date-inputs compact">
+              <input 
+                v-model="historyFilters.startDate" 
+                type="date" 
+                class="form-input"
+                @change="loadEntries"
+              />
+              <span class="date-separator">至</span>
+              <input 
+                v-model="historyFilters.endDate" 
+                type="date" 
+                class="form-input"
+                @change="loadEntries"
+              />
+            </div>
+          </div>
+        </div>
+        
+        <div class="filter-actions compact">
+          <button class="btn btn-sm btn-secondary" @click="resetHistoryFilters">重置</button>
+          <button class="btn btn-sm btn-secondary" @click="setTodayFilter">今天</button>
+          <button class="btn btn-sm btn-secondary" @click="setThisWeekFilter">本周</button>
+          <button class="btn btn-sm btn-secondary" @click="setThisMonthFilter">本月</button>
+        </div>
+      </div>
+      
+      <div v-if="historyEntries.length === 0" class="empty-state card">
         <div class="empty-state-icon">📝</div>
-        <h3>暂无今日记录</h3>
+        <h3>暂无记录</h3>
         <p>使用上方任意方式开始记录工时</p>
       </div>
       
       <div v-else class="entries-list">
-        <div v-for="entry in todayEntries" :key="entry.id" class="entry-card card">
+        <div v-for="entry in historyEntries" :key="entry.id" class="entry-card card">
           <div class="entry-header">
             <div class="entry-project" :style="{ borderLeftColor: entry.project_color }">
               <span class="project-name">{{ entry.project_name }}</span>
@@ -371,14 +439,48 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
-import { projectApi, taskApi, timeEntryApi } from '@/api'
-import type { Project, Task, TimeEntry } from '@/types'
+import { projectApi, taskApi, timeEntryApi, tagApi } from '@/api'
+import type { Project, Task, TimeEntry, Tag } from '@/types'
 import dayjs from 'dayjs'
 
 const activeTab = ref('clock')
 const projects = ref<Project[]>([])
-const todayEntries = ref<TimeEntry[]>([])
+const allTags = ref<Tag[]>([])
+const historyEntries = ref<TimeEntry[]>([])
 const saving = ref(false)
+
+const showFilter = ref(false)
+const selectedHistoryTags = ref<string[]>([])
+
+const historyFilters = ref({
+  projectId: '',
+  startDate: '',
+  endDate: ''
+})
+
+const historyTitle = computed(() => {
+  const start = historyFilters.value.startDate
+  const end = historyFilters.value.endDate
+  const today = dayjs().format('YYYY-MM-DD')
+  
+  if (!start && !end) {
+    return '今日工时记录'
+  }
+  
+  if (start === today && end === today) {
+    return '今日工时记录'
+  }
+  
+  if (start && end) {
+    return `${start} 至 ${end} 工时记录`
+  }
+  
+  if (start) {
+    return `${start} 起工时记录`
+  }
+  
+  return `至 ${end} 工时记录`
+})
 
 const showEditModal = ref(false)
 const showDeleteModal = ref(false)
@@ -469,29 +571,113 @@ const loadProjects = async () => {
   }
 }
 
-const loadTodayEntries = async () => {
-  const today = dayjs().format('YYYY-MM-DD')
+const loadTags = async () => {
   try {
-    const response = await timeEntryApi.getAll({
-      start_date: today,
-      end_date: today
-    })
-    todayEntries.value = response.data
+    const response = await tagApi.getAll()
+    allTags.value = response.data
+  } catch (error) {
+    console.error('加载标签失败:', error)
+  }
+}
+
+const loadEntries = async (params?: {
+  start_date?: string
+  end_date?: string
+  project_id?: number
+  tags?: string[]
+}) => {
+  const startDate = params?.start_date || historyFilters.value.startDate
+  const endDate = params?.end_date || historyFilters.value.endDate
+  const projectId = params?.project_id || (historyFilters.value.projectId ? Number(historyFilters.value.projectId) : undefined)
+  const tags = params?.tags || selectedHistoryTags.value
+  
+  try {
+    const apiParams: any = {}
+    
+    if (startDate) {
+      apiParams.start_date = startDate
+    }
+    if (endDate) {
+      apiParams.end_date = endDate
+    }
+    if (projectId) {
+      apiParams.project_id = projectId
+    }
+    if (tags && tags.length > 0) {
+      apiParams.tags = tags
+    }
+    
+    const response = await timeEntryApi.getAll(apiParams)
+    historyEntries.value = response.data.data
     updateClockSegments()
   } catch (error) {
-    console.error('加载今日记录失败:', error)
+    console.error('加载记录失败:', error)
   }
 }
 
 const updateClockSegments = () => {
+  const today = dayjs().format('YYYY-MM-DD')
+  const todayEntries = historyEntries.value.filter(entry => {
+    const entryDate = dayjs(entry.start_time).format('YYYY-MM-DD')
+    return entryDate === today
+  })
+  
   clockSegments.value = Array.from({ length: 24 }, (_, i) => ({
     hour: i,
-    hasEntry: todayEntries.value.some(entry => {
+    hasEntry: todayEntries.some(entry => {
       const startHour = dayjs(entry.start_time).hour()
       const endHour = dayjs(entry.end_time).hour()
       return i >= startHour && i <= endHour
     })
   }))
+}
+
+const toggleHistoryTag = (tagName: string) => {
+  const idx = selectedHistoryTags.value.indexOf(tagName)
+  if (idx > -1) {
+    selectedHistoryTags.value.splice(idx, 1)
+  } else {
+    selectedHistoryTags.value.push(tagName)
+  }
+  loadEntries()
+}
+
+const resetHistoryFilters = () => {
+  historyFilters.value = {
+    projectId: '',
+    startDate: '',
+    endDate: ''
+  }
+  selectedHistoryTags.value = []
+  const today = dayjs().format('YYYY-MM-DD')
+  historyFilters.value.startDate = today
+  historyFilters.value.endDate = today
+  loadEntries()
+}
+
+const setTodayFilter = () => {
+  const today = dayjs().format('YYYY-MM-DD')
+  historyFilters.value.startDate = today
+  historyFilters.value.endDate = today
+  loadEntries()
+}
+
+const setThisWeekFilter = () => {
+  const today = dayjs()
+  const weekStart = today.startOf('week').format('YYYY-MM-DD')
+  const weekEnd = today.endOf('week').format('YYYY-MM-DD')
+  historyFilters.value.startDate = weekStart
+  historyFilters.value.endDate = weekEnd
+  loadEntries()
+}
+
+const setThisMonthFilter = () => {
+  const today = dayjs()
+  const monthStart = today.startOf('month').format('YYYY-MM-DD')
+  const monthEnd = today.endOf('month').format('YYYY-MM-DD')
+  historyFilters.value.startDate = monthStart
+  historyFilters.value.endDate = monthEnd
+  loadEntries()
 }
 
 const loadProjectTasks = async () => {
@@ -600,7 +786,7 @@ const saveClockEntry = async () => {
     clockForm.notes = ''
     currentTasks.value = []
     
-    loadTodayEntries()
+    loadEntries()
   } catch (error: any) {
     alert(error.response?.data?.error || '保存失败')
   } finally {
@@ -628,7 +814,7 @@ const saveQuickEntry = async () => {
     quickForm.notes = ''
     quickTasks.value = []
     
-    loadTodayEntries()
+    loadEntries()
   } catch (error: any) {
     alert(error.response?.data?.error || '保存失败')
   } finally {
@@ -678,7 +864,7 @@ const saveTimerEntry = async () => {
     timerEnd.value = null
     timerSeconds.value = 0
     
-    loadTodayEntries()
+    loadEntries()
   } catch (error: any) {
     alert(error.response?.data?.error || '保存失败')
   } finally {
@@ -712,7 +898,7 @@ const updateEntry = async () => {
     })
     
     closeEditModal()
-    loadTodayEntries()
+    loadEntries()
   } catch (error: any) {
     alert(error.response?.data?.error || '更新失败')
   } finally {
@@ -732,7 +918,7 @@ const confirmDeleteEntry = async () => {
     await timeEntryApi.delete(deletingEntry.value.id)
     showDeleteModal.value = false
     deletingEntry.value = null
-    loadTodayEntries()
+    loadEntries()
   } catch (error: any) {
     alert(error.response?.data?.error || '删除失败')
   }
@@ -766,7 +952,13 @@ const formatDateTimeForApi = (localStr: string) => {
 
 onMounted(() => {
   loadProjects()
-  loadTodayEntries()
+  loadTags()
+  
+  const today = dayjs().format('YYYY-MM-DD')
+  historyFilters.value.startDate = today
+  historyFilters.value.endDate = today
+  
+  loadEntries()
   
   const now = new Date()
   const defaultStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() - 1)
@@ -1071,6 +1263,117 @@ onUnmounted(() => {
 
 .entry-actions {
   display: flex;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+.history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.btn-toggle {
+  background-color: white;
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-toggle:hover {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+.btn-toggle.expanded {
+  background-color: rgba(59, 130, 246, 0.1);
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+.toggle-icon {
+  font-size: 10px;
+}
+
+.filter-card {
+  margin-bottom: 16px;
+  padding: 16px;
+}
+
+.filters-grid.compact {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+@media (min-width: 768px) {
+  .filters-grid.compact {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.filter-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.filter-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.tags-filter.compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 28px;
+}
+
+.tag-option.small {
+  padding: 4px 10px;
+  font-size: 12px;
+  background-color: var(--bg-color);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.tag-option.small:hover {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+.tag-option.small.active {
+  background-color: var(--primary-color);
+  border-color: var(--primary-color);
+  color: white;
+}
+
+.date-inputs.compact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.date-inputs.compact .form-input {
+  flex: 1;
+  min-width: 120px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.filter-actions.compact {
+  display: flex;
+  justify-content: flex-start;
   gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--border-color);
